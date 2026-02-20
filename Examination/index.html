@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Villa Environment</title>
+
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+</head>
+
+<body>
+  <a-scene
+    renderer="physicallyCorrectLights: true;
+              toneMapping: ACESFilmic;
+              exposure: 1.25;
+              antialias: true;
+              colorManagement: true;
+              shadowMapEnabled: true;">
+
+    <!-- Assets -->
+    <a-assets>
+      <a-asset-item id="villaModel" src="Model.glb"></a-asset-item>
+
+      <img id="roadTex" src="tunnel_road.jpeg">
+      <img id="concreteTex" src="concrete.jpeg">
+      <img id="grassTex" src="grass.jpeg">
+      <img id="water-tex" src="https://cdn.aframe.io/vritems/gltf/pbr/water.png">
+    </a-assets>
+
+    <!-- Ground removed (user already provides their own ground) -->
+
+    <!-- Road -->
+    <a-plane
+      rotation="-90 0 0"
+      width="20"
+      height="120"
+      position="0 0.02 -30"
+      material="src: #roadTex;
+                repeat: 8 40;
+                roughness: 1;"
+      shadow="receive: true">
+    </a-plane>
+
+    <!-- Pavement -->
+    <a-plane
+      rotation="-90 0 0"
+      width="8"
+      height="60"
+      position="15 0.03 -20"
+      material="src: #concreteTex;
+                repeat: 5 20;
+                roughness: 1;"
+      shadow="receive: true">
+    </a-plane>
+
+    <!-- Pool -->
+    <a-entity id="pool" position="10 0 -2">
+      <a-box width="8" height="1" depth="12" position="0 -0.5 0" color="#444"></a-box>
+      <a-plane width="7.8" height="11.8" rotation="-90 0 0" position="0 0.05 0" 
+               material="src: #water-tex; repeat: 2 2; transparent: true; opacity: 0.6; color: #0099FF"
+               animation="property: material.offset; to: 1 1; dur: 8000; easing: linear; loop: true">
+      </a-plane>
+    </a-entity>
+
+    <!-- Lighting -->
+    <a-entity
+      light="type: directional;
+             intensity: 2;
+             castShadow: true"
+      position="15 25 10">
+    </a-entity>
+
+    <a-entity light="type: ambient; intensity: 0.45"></a-entity>
+
+    <!-- Villa -->
+    <a-entity
+      gltf-model="#villaModel"
+      position="0 0 -15"
+      rotation="0 180 0"
+      scale="1 1 1"
+      shadow="cast: true; receive: true">
+    </a-entity>
+
+    <!-- Camera rig with zoom support -->
+    <a-entity id="rig" position="0 1.6 8">
+      <a-entity id="camera" camera look-controls wasd-controls position="0 0 0"></a-entity>
+    </a-entity>
+
+  </a-scene>
+
+  <!-- Seamless skybox + wheel-zoom setup (waits for scene loaded) -->
+  <script>
+    (function () {
+      const sceneEl = document.querySelector('a-scene');
+
+      function setup() {
+        try {
+          const THREE = (window.AFRAME && AFRAME.THREE) || window.THREE;
+          if (!THREE) { console.warn('THREE not found'); return; }
+
+          console.log('Setup: skybox + zoom handlers');
+
+          // Skybox (best-effort)
+          try {
+            const loader = new THREE.CubeTextureLoader();
+            const texture = loader.load([
+              'sky_right.png',
+              'sky_left.png',
+              'sky_up.png',
+              'sky_down.png',
+              'sky_front.png',
+              'sky_back.png'
+            ], function() {
+              console.log('Skybox loaded');
+            }, undefined, function(err){ console.warn('Skybox load error', err); });
+            sceneEl.object3D.background = texture;
+          } catch (err) {
+            console.warn('Skybox load failed:', err);
+          }
+
+          // Zoom helpers
+          const rig = document.querySelector('#rig');
+          const cameraEl = rig ? rig.querySelector('[camera]') : document.querySelector('[camera]');
+          if (!rig || !cameraEl) { console.warn('Camera rig or camera element not found'); return; }
+
+          const speed = 0.6; // multiplier (tweakable)
+          const minDist = 0.5; // minimum distance from origin
+          const maxDist = 500; // maximum distance
+
+          function moveRig(deltaFactor) {
+            const dir = new THREE.Vector3();
+            cameraEl.object3D.getWorldDirection(dir);
+            const delta = deltaFactor * speed;
+            const newPos = rig.object3D.position.clone().addScaledVector(dir, delta);
+            const dist = newPos.length();
+            if (dist < minDist || dist > maxDist) return;
+            rig.object3D.position.copy(newPos);
+          }
+
+          // Wheel on the scene for better capture inside embedded contexts
+          sceneEl.addEventListener('wheel', function (e) {
+            e.preventDefault();
+            const deltaFactor = -e.deltaY * 0.01;
+            moveRig(deltaFactor);
+          }, { passive: false });
+
+          // Keyboard +/- and arrow keys
+          window.addEventListener('keydown', function (e) {
+            if (e.key === '+' || e.key === '=' || e.key === 'ArrowUp') { moveRig(1); }
+            if (e.key === '-' || e.key === '_' || e.key === 'ArrowDown') { moveRig(-1); }
+          });
+
+          console.log('Zoom handlers installed');
+        } catch (err) {
+          console.error('Zoom setup error:', err);
+        }
+      }
+
+      if (sceneEl.hasLoaded) { setup(); } else { sceneEl.addEventListener('loaded', setup); }
+    })();
+  </script>
+
+  <script>
+    // Camera presets with smooth transitions. Keys: 1=default, 2=close, 3=top, Esc/B return
+    (function () {
+      const rigEl = document.querySelector('#rig');
+      const camEl = document.querySelector('#camera');
+      if (!rigEl || !camEl) return;
+
+      const presets = {
+        default: { pos: new THREE.Vector3(0, 1.6, 8), rot: new THREE.Euler(0, 0, 0) },
+        close:   { pos: new THREE.Vector3(0, 1.6, 4), rot: new THREE.Euler(0, 0, 0) },
+        top:     { pos: new THREE.Vector3(0, 20, 0), rot: new THREE.Euler(-Math.PI/2, 0, 0) }
+      };
+
+      let anim = null;
+      function toPreset(p) {
+        if (!presets[p]) return;
+        const target = presets[p];
+        // disable look-controls when moving to top
+        if (p === 'top') camEl.setAttribute('look-controls', 'enabled: false');
+        else camEl.setAttribute('look-controls', 'enabled: true');
+
+        const startPos = rigEl.object3D.position.clone();
+        const startQuat = camEl.object3D.quaternion.clone();
+        const endPos = target.pos.clone();
+        const endQuat = new THREE.Quaternion().setFromEuler(target.rot);
+
+        const duration = 700; // ms
+        const t0 = performance.now();
+        if (anim) cancelAnimationFrame(anim);
+
+        function step(now) {
+          const u = Math.min(1, (now - t0) / duration);
+          // ease in-out
+          const f = u < 0.5 ? 2*u*u : -1 + (4 - 2*u)*u;
+          rigEl.object3D.position.lerpVectors(startPos, endPos, f);
+          THREE.Quaternion.slerp(startQuat, endQuat, camEl.object3D.quaternion, f);
+          camEl.object3D.quaternion.copy(camEl.object3D.quaternion);
+          if (u < 1) anim = requestAnimationFrame(step); else anim = null;
+        }
+        anim = requestAnimationFrame(step);
+      }
+
+      window.addEventListener('keydown', function (e) {
+        if (e.key === '1') toPreset('default');
+        if (e.key === '2') toPreset('close');
+        if (e.key === '3') toPreset('top');
+        if (e.key === 'b' || e.key === 'B' || e.key === 'Escape') toPreset('default');
+      });
+
+      console.log('Camera presets: 1=default, 2=close, 3=top');
+    })();
+  </script>
+
+</body>
+</html>
